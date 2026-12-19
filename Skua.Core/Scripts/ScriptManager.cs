@@ -100,7 +100,7 @@ public partial class ScriptManager : ObservableObject, IScriptManager, IDisposab
 
             UnloadPreviousScript();
 
-            string scriptContent = File.ReadAllText(LoadedScript);
+            string scriptContent = SeraphSourceFilter.Read(LoadedScript);
             object? script = await Task.Run(() => Compile(scriptContent));
 
             LoadScriptConfig(script);
@@ -453,7 +453,7 @@ public partial class ScriptManager : ObservableObject, IScriptManager, IDisposab
             switch (cmd)
             {
                 case "ref":
-                    string local = Path.Combine(ClientFileSources.SkuaScriptsDIR, parts[1].Replace("Scripts/", ""));
+                    string local = SeraphSourceFilter.Resolve(Path.Combine(ClientFileSources.SkuaScriptsDIR, parts[1].Replace("Scripts/", "")));
                     if (File.Exists(local))
                         references.Add(local);
                     else if (File.Exists(parts[1]))
@@ -461,7 +461,7 @@ public partial class ScriptManager : ObservableObject, IScriptManager, IDisposab
                     break;
 
                 case "include":
-                    string localSource = Path.Combine(ClientFileSources.SkuaScriptsDIR, parts[1].Replace("Scripts/", ""));
+                    string localSource = SeraphSourceFilter.Resolve(Path.Combine(ClientFileSources.SkuaScriptsDIR, parts[1].Replace("Scripts/", "")));
                     if (File.Exists(localSource))
                         filesToInclude.Add(localSource);
                     else if (File.Exists(parts[1]))
@@ -541,7 +541,7 @@ public partial class ScriptManager : ObservableObject, IScriptManager, IDisposab
 
                 try
                 {
-                    string fileContent = File.ReadAllText(currentFile);
+                    string fileContent = SeraphSourceFilter.Read(currentFile);
                     List<string> newIncludes = ExtractIncludeDirectivesFromSource(fileContent, references);
 
 
@@ -614,7 +614,7 @@ public partial class ScriptManager : ObservableObject, IScriptManager, IDisposab
                     switch (cmd)
                     {
                         case "ref":
-                            string refLocal = Path.Combine(ClientFileSources.SkuaScriptsDIR, parts[1].Replace("Scripts/", ""));
+                            string refLocal = SeraphSourceFilter.Resolve(Path.Combine(ClientFileSources.SkuaScriptsDIR, parts[1].Replace("Scripts/", "")));
                             if (File.Exists(refLocal))
                                 references.Add(refLocal);
                             else if (File.Exists(parts[1]))
@@ -622,7 +622,7 @@ public partial class ScriptManager : ObservableObject, IScriptManager, IDisposab
                             break;
 
                         case "include":
-                            string includeLocal = Path.Combine(ClientFileSources.SkuaScriptsDIR, parts[1].Replace("Scripts/", ""));
+                            string includeLocal = SeraphSourceFilter.Resolve(Path.Combine(ClientFileSources.SkuaScriptsDIR, parts[1].Replace("Scripts/", "")));
                             if (File.Exists(includeLocal))
                                 includes.Add(includeLocal);
                             else if (File.Exists(parts[1]))
@@ -772,7 +772,7 @@ public partial class ScriptManager : ObservableObject, IScriptManager, IDisposab
 
         Parallel.ForEach(includedFilesSnapshot, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, includedFile =>
         {
-            string includeSource = File.ReadAllText(includedFile);
+            string includeSource = SeraphSourceFilter.Read(includedFile);
             CheckScriptVersionRequirement(includeSource);
             List<string> deps = ExtractIncludeDependencies(includeSource);
             List<string> normalizedDeps = new();
@@ -896,7 +896,7 @@ public partial class ScriptManager : ObservableObject, IScriptManager, IDisposab
 
         foreach (string newFile in newlyAddedFiles)
         {
-            string includeSource = File.ReadAllText(newFile);
+            string includeSource = SeraphSourceFilter.Read(newFile);
             CheckScriptVersionRequirement(includeSource);
             string includeFileName = Path.GetFileNameWithoutExtension(newFile);
             using SHA256 sha256 = SHA256.Create();
@@ -1232,7 +1232,7 @@ public partial class ScriptManager : ObservableObject, IScriptManager, IDisposab
                 if (parts.Length >= 2)
                 {
                     string includePath = parts[1];
-                    string localPath = Path.Combine(ClientFileSources.SkuaScriptsDIR, includePath.Replace("Scripts/", ""));
+                    string localPath = SeraphSourceFilter.Resolve(Path.Combine(ClientFileSources.SkuaScriptsDIR, includePath.Replace("Scripts/", "")));
                     if (File.Exists(localPath))
                         dependencies.Add(localPath);
                     else if (File.Exists(includePath))
@@ -1278,7 +1278,7 @@ public partial class ScriptManager : ObservableObject, IScriptManager, IDisposab
             string cmd = parts[0][5..];
             if (cmd == "ref")
             {
-                string local = Path.Combine(ClientFileSources.SkuaScriptsDIR, parts[1].Replace("Scripts/", ""));
+                string local = SeraphSourceFilter.Resolve(Path.Combine(ClientFileSources.SkuaScriptsDIR, parts[1].Replace("Scripts/", "")));
                 if (File.Exists(local))
                     references.Add(local);
                 else if (File.Exists(parts[1]))

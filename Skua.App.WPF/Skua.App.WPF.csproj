@@ -44,12 +44,6 @@
     <Resource Include="SkuaIcon.ico" />
   </ItemGroup>
 
-  <ItemGroup>
-    <None Include="..\Skua.AS3\skua\bin\skua.swf" Link="skua.swf">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
-  </ItemGroup>
-
     <ItemGroup>
     <PackageReference Include="Caseless.Fody" Version="1.9.1" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
@@ -65,37 +59,9 @@
     <ProjectReference Include="..\Skua.WPF\Skua.WPF.csproj" />
   </ItemGroup>
 
+  <!-- Headless port: Flash ActiveX (Ax/Interop.ShockwaveFlashObjects), CoreHook/CleanFlash shims and the
+       skua.swf payload are no longer referenced or shipped; Skua.WPF's FlashUtil now talks to the Node bridge. -->
   <ItemGroup>
-    <Reference Include="AxInterop.ShockwaveFlashObjects">
-      <HintPath>Assemblies\AxInterop.ShockwaveFlashObjects.dll</HintPath>
-    </Reference>
-    <Reference Include="Interop.ShockwaveFlashObjects">
-      <HintPath>Assemblies\Interop.ShockwaveFlashObjects.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Update="Assemblies\AxInterop.ShockwaveFlashObjects.dll">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Update="Assemblies\corehook32.dll">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Update="Assemblies\corehook64.dll">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Update="Assemblies\coreload32.dll">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Update="Assemblies\coreload64.dll">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Update="Assemblies\Interop.ShockwaveFlashObjects.dll">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Update="Assemblies\System.IO.FileSystem.Watcher.dll">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
     <None Update="Properties\Settings.settings">
       <Generator>SettingsSingleFileGenerator</Generator>
       <LastGenOutput>Settings.Designer.cs</LastGenOutput>

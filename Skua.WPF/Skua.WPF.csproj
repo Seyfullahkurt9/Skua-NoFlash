@@ -36,12 +36,7 @@
     <ProjectReference Include="..\Skua.Core\Skua.Core.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Reference Include="AxInterop.ShockwaveFlashObjects">
-      <HintPath>..\Skua.App.WPF\Assemblies\AxInterop.ShockwaveFlashObjects.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-
+  <!-- Headless port: AxInterop.ShockwaveFlashObjects removed; FlashUtil is now a managed bridge/stub. -->
   <ItemGroup>
     <Resource Include="SkuaImage.png" />
   </ItemGroup>

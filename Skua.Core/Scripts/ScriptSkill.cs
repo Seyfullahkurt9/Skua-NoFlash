@@ -90,6 +90,14 @@ public partial class ScriptSkill : IScriptSkill
             _provider = BaseProvider;
         }
         _provider = OverrideProvider ?? BaseProvider;
+        // Seraph patch 13: VibeSkua's function-based skills (Skills/MasterSkillProvider.cs) replace the JSON rotation a
+        // script loaded when Seraph turns them on for this character. A script's own custom provider is left alone.
+        if (Environment.GetEnvironmentVariable("SERAPH_ADAPTIVE_SKILLS") == "1" && _provider is AdvancedSkillProvider)
+        {
+            MasterSkillProvider adaptive = new();
+            adaptive.Init(Player, Self, Target, Combat, Flash);
+            _provider = adaptive;
+        }
 
         if (TimerRunning)
             return;

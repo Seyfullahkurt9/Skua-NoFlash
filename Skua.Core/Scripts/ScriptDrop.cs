@@ -172,7 +172,9 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
         if (_taskDrops is null)
             return;
 
-        _ctsDrops?.Cancel();
+        // Seraph patch 19: Stop() and the ScriptStopped message stop the drop loop at the same moment; the second Cancel()
+        // hit the disposed source (59 "CancellationTokenSource has been disposed" lines on the laptop, 2026-10-25).
+        try { _ctsDrops?.Cancel(); } catch (ObjectDisposedException) { }
         Wait.ForTrue(() => _taskDrops?.IsCompleted == true, null, 2);
         _ctsDrops?.Dispose();
         _taskDrops = null;
@@ -184,7 +186,9 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
         if (_taskDrops is null)
             return;
 
-        _ctsDrops?.Cancel();
+        // Seraph patch 19: Stop() and the ScriptStopped message stop the drop loop at the same moment; the second Cancel()
+        // hit the disposed source (59 "CancellationTokenSource has been disposed" lines on the laptop, 2026-10-25).
+        try { _ctsDrops?.Cancel(); } catch (ObjectDisposedException) { }
         await Wait.ForTrueAsync(() => _taskDrops?.IsCompleted == true, 20);
         _ctsDrops?.Dispose();
         _ctsDrops = null;
@@ -277,6 +281,10 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
             catch (Exception ex)
             {
                 System.Diagnostics.Trace.WriteLine($"Error in drop handler: {ex.Message}");
+                // Seraph patch 17: no pause here meant a loop that threw at once (a second consumer on the shared PeriodicTimer
+                // after a restart) logged 100,000 lines a second on the laptop (2026-10-25). Back off one tick.
+                try { await Task.Delay(1000, token); }
+                catch (OperationCanceledException) { break; }
             }
         }
     }

@@ -452,6 +452,9 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                             break;
 
                         case "ct":
+                            // Seraph patch: a combat turn can arrive before the character name is known (login, reconnect).
+                            if (string.IsNullOrEmpty(Player.Username))
+                                break;
                             dynamic p = data.p?[Player.Username.ToLower()]!;
                             if (p is not null && p.intHP == 0)
                             {
@@ -521,6 +524,10 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                             if (invItem is null)
                             {
                                 invItem = Bank.GetItem(itemID)!;
+                                // Seraph patch: an item in neither bag nor bank threw here, and the whole handler was
+                                // lost with it - no ItemDropped event for that item (31 a day on the laptop, 2026-09-20).
+                                if (invItem is null)
+                                    break;
                                 Messenger.Send<ItemAddedToBankMessage, int>(new(invItem, invItem.Quantity), (int)MessageChannels.GameEvents);
                                 break;
                             }

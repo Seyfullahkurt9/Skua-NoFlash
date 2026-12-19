@@ -37,6 +37,13 @@ public class ScriptLoadContext : AssemblyLoadContext
             return null;
 
         string[] matchingFiles = Directory.GetFiles(_cacheDirectory, $"*-{assemblyName.Name}.dll");
+        // Seraph patch 20: no file at all can mean another engine deleted the old version and is still compiling the new
+        // one (a few seconds): wait up to 15 s for it instead of failing the script at once.
+        for (int wait = 0; matchingFiles.Length == 0 && wait < 60 && !_isUnloading; wait++)
+        {
+            Thread.Sleep(250);
+            matchingFiles = Directory.GetFiles(_cacheDirectory, $"*-{assemblyName.Name}.dll");
+        }
 
         if (matchingFiles.Length > 0)
         {
@@ -45,15 +52,27 @@ public class ScriptLoadContext : AssemblyLoadContext
             if (!File.Exists(latestFile))
                 return null;
 
-            try
+            // Seraph patch 18: another engine rewrites this cache file at the same moment (seven engines share one
+            // Cached-Scripts folder): a sharing violation or a half-written file made the load fail silently and the script
+            // died with "Could not load file or assembly 'DragonOfTime'" (laptop, 2026-10-25, 4x). Read it shared and retry.
+            for (int attempt = 0; attempt < 8; attempt++)
             {
-                using FileStream stream = File.OpenRead(latestFile);
-                return LoadFromStream(stream);
+                if (attempt > 0)
+                {
+                    Thread.Sleep(250);
+                    if (_isUnloading || !File.Exists(latestFile))
+                        return null;
+                }
+                try
+                {
+                    using FileStream stream = new(latestFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    return LoadFromStream(stream);
+                }
+                catch
+                {
+                }
             }
-            catch
-            {
-                return null;
-            }
+            return null;
         }
 
         return null;

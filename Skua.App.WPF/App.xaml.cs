@@ -39,7 +39,7 @@ public sealed partial class App : Application
         CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
         Services = ConfigureServices();
         Services.GetRequiredService<ISettingsService>().SetApplicationVersion();
-        FlashTrustManager.EnsureTrustFile();
+        // Headless port: FlashTrustManager.EnsureTrustFile() removed together with the Flash ActiveX host.
 
         InitializeComponent();
 

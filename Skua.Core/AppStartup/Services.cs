@@ -255,16 +255,33 @@ public static class Services
                         .Select(a => a.Location)
                         .Where(s => !string.IsNullOrEmpty(s))
                         .Where(s => !s.Contains("xunit"))
-                        .Select(s => MetadataReference.CreateFromFile(s))
+                        .Select(s => SeraphSourceFilter.Reference(s))
                         .ToList();
 
                     string? regexPath = typeof(System.Text.RegularExpressions.Regex).Assembly.Location;
                     if (!string.IsNullOrEmpty(regexPath))
                     {
-                        refs.Add(MetadataReference.CreateFromFile(regexPath));
+                        refs.Add(SeraphSourceFilter.Reference(regexPath));
                     }
 
-                    refs.AddRange(refPaths.Select(s => MetadataReference.CreateFromFile(s)));
+                    refs.AddRange(refPaths.Select(s => SeraphSourceFilter.Reference(s)));
+
+                    // Seraph patch: the WPF app has most of the framework loaded by the time a script compiles, so
+                    // scripts silently rely on Process, TcpClient, Dns... A headless host has loaded almost nothing,
+                    // so reference the whole shared framework (metadata only, nothing gets loaded) and the
+                    // assemblies next to the host (the System.Windows.Forms / System.Drawing stand-ins).
+                    HashSet<string> have = new(refs.Select(r => Path.GetFileName(r.FilePath ?? string.Empty)), StringComparer.OrdinalIgnoreCase);
+                    string? frameworkDir = Path.GetDirectoryName(typeof(object).Assembly.Location);
+                    IEnumerable<string> extra = frameworkDir is null ? Enumerable.Empty<string>() : Directory.EnumerateFiles(frameworkDir, "*.dll")
+                        .Where(f => Path.GetFileName(f) is var n && (n.StartsWith("System.", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase) || n is "netstandard.dll" or "mscorlib.dll"));
+                    extra = extra.Concat(new[] { "System.Windows.Forms.dll" }.Select(n => Path.Combine(AppContext.BaseDirectory, n)).Where(File.Exists));
+                    foreach (string f in extra)
+                    {
+                        if (!have.Add(Path.GetFileName(f)))
+                            continue;
+                        try { AssemblyName.GetAssemblyName(f); refs.Add(SeraphSourceFilter.Reference(f)); }
+                        catch { /* not a managed assembly */ }
+                    }
                     _cachedBaseReferences = refs;
                 }
             }

@@ -16,6 +16,8 @@ namespace Skua.Core;
 public class Compiler : CSharpScriptExecution
 {
     private const int _maxCachedAssemblies = 1024;
+    // Seraph patch 20: how long a cached include DLL is safe from deletion by another engine's compile or cleanup.
+    private static readonly TimeSpan SeraphKeepRecent = TimeSpan.FromHours(6);
     private static readonly string _cacheDirectory = Path.Combine(ClientFileSources.SkuaScriptsDIR, "Cached-Scripts");
     private static readonly TimeSpan _cacheExpiration = TimeSpan.FromDays(7);
     private static readonly TimeSpan _cleanupThrottle = TimeSpan.FromMinutes(5);
@@ -575,7 +577,8 @@ public class Compiler : CSharpScriptExecution
                     FileInfo newest = kvp.Value.MaxBy(f => f.LastWriteTimeUtc)!;
                     foreach (FileInfo file in kvp.Value)
                     {
-                        if (file != newest)
+                        // Seraph patch 20: never a version another engine may still load (see DeleteOldVersions).
+                        if (file != newest && now.ToUniversalTime() - file.LastWriteTimeUtc >= SeraphKeepRecent)
                             filesToDelete.Add(file);
                     }
                 }
@@ -639,6 +642,11 @@ public class Compiler : CSharpScriptExecution
 
                 if (dashIndex > 0 && int.TryParse(fileNameWithoutExt[..dashIndex], out int fileHash) && fileHash != currentHash)
                 {
+                    // Seraph patch 20: up to eight engines share this folder. Deleting another engine's recent version of an
+                    // include left its running script with no DLL to load ("Could not load file or assembly 'ArchPaladin'",
+                    // 11 crashes 10-22..27 - Forge Hero's Valiance, VDK, LoO). Only versions untouched for SeraphKeepRecent (6 h) go.
+                    if (DateTime.UtcNow - File.GetLastWriteTimeUtc(file) < SeraphKeepRecent)
+                        continue;
                     bool deleted = false;
                     for (int attempt = 0; attempt < 3 && !deleted; attempt++)
                     {
