@@ -390,3 +390,6 @@ Skua.Installer/FFDecComponentsGenerated.wxs
 Skua.Installer/ComponentsGenerated.wxs
 Skua.Installer/FFDecComponentsGenerated.wxs
 .aider*
+
+# Local/offline WebView2 SDK binaries; CI restores Microsoft.Web.WebView2 from NuGet.
+Skua.WPF/Lib/WebView2/

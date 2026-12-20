@@ -12,6 +12,13 @@
     <!-- Performance optimizations -->
     <TieredCompilation>true</TieredCompilation>
     <TieredCompilationQuickJit>true</TieredCompilationQuickJit>
+
+    <!--
+      Prefer a local, offline WebView2 SDK when it is present (keeps the existing
+      checkout working without internet). CI and clean clones restore the official
+      NuGet package instead. Override with -p:UseLocalWebView2=false/true.
+    -->
+    <UseLocalWebView2 Condition="'$(UseLocalWebView2)' == '' and Exists('$(MSBuildThisFileDirectory)Lib\WebView2\Microsoft.Web.WebView2.Core.dll')">true</UseLocalWebView2>
   </PropertyGroup>
 
   <ItemGroup>
@@ -39,6 +46,31 @@
   <!-- Headless port: AxInterop.ShockwaveFlashObjects removed; FlashUtil is now a managed bridge/stub. -->
   <ItemGroup>
     <Resource Include="SkuaImage.png" />
+    <Resource Include="Assets\Hud\*.png" />
+  </ItemGroup>
+
+  <!--
+    Headless port: WebView2 is used by HeadlessCanvasView. Local offline DLLs are
+    used when present; otherwise restore the official NuGet package (CI / clean clone).
+    WebView2Loader.dll is x64, matching the x64 portable build.
+  -->
+  <ItemGroup Condition="'$(UseLocalWebView2)' == 'true'">
+    <Reference Include="Microsoft.Web.WebView2.Core">
+      <HintPath>Lib\WebView2\Microsoft.Web.WebView2.Core.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Microsoft.Web.WebView2.Wpf">
+      <HintPath>Lib\WebView2\Microsoft.Web.WebView2.Wpf.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Content Include="Lib\WebView2\WebView2Loader.dll">
+      <Link>WebView2Loader.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UseLocalWebView2)' != 'true'">
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3967.48" />
   </ItemGroup>
 
 </Project>

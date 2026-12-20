@@ -68,7 +68,7 @@
     </None>
   </ItemGroup>
 
-	<Target Name="PreBuild" BeforeTargets="PreBuildEvent" Condition="'$(Configuration)' == 'Release'">
+	<Target Name="PreBuild" BeforeTargets="PreBuildEvent" Condition="'$(Configuration)' == 'Release' And '$(SkuaPortable)' != 'true'">
 		<RemoveDir Directories="$(TargetDir)" Condition="Exists('$(TargetDir)')" />
 		<MakeDir Directories="$(TargetDir)FFDec" />
 		<ItemGroup>
@@ -77,7 +77,7 @@
 		<Copy SourceFiles="@(FFDecFiles)" DestinationFolder="$(TargetDir)FFDec\%(RecursiveDir)" />
 	</Target>
 
-	<Target Name="PostBuild" AfterTargets="PostBuildEvent">
+	<Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="'$(SkuaPortable)' != 'true'">
 		<ItemGroup>
 			<PdbFiles Include="$(TargetDir)*.pdb" />
 			<ConfigFiles Include="$(TargetDir)*.config" />
@@ -87,7 +87,7 @@
 		<Move SourceFiles="$(TargetDir)Skua.App.WPF.exe" DestinationFiles="$(TargetDir)Skua.exe" Condition="'$(Configuration)' == 'Release'" />
 		<MakeDir Directories="$(TargetDir)Assemblies" />
 		<ItemGroup>
-			<FilesToMove Include="$(TargetDir)**\*.*" Exclude="$(TargetDir)Skua.App.WPF.dll;$(TargetDir)*.zip;$(TargetDir)*.swf;$(TargetDir)*.cfg;$(TargetDir)*.pspdb;$(TargetDir)*.pssym;$(TargetDir)*.json;$(TargetDir)*.txt;$(TargetDir)*.exe;$(TargetDir)*.config;$(TargetDir)*.manifest;$(TargetDir)assemblies\**;$(TargetDir)options\**;$(TargetDir)tmp\**;$(TargetDir)tools\**;$(TargetDir)plugins\**;$(TargetDir)Scripts\**;$(TargetDir)FFDec\**" />
+			<FilesToMove Include="$(TargetDir)**\*.*" Exclude="$(TargetDir)Skua.App.WPF.dll;$(TargetDir)*.zip;$(TargetDir)*.swf;$(TargetDir)*.cfg;$(TargetDir)*.pspdb;$(TargetDir)*.pssym;$(TargetDir)*.json;$(TargetDir)*.txt;$(TargetDir)*.exe;$(TargetDir)*.config;$(TargetDir)*.manifest;$(TargetDir)WebView2Loader.dll;$(TargetDir)assemblies\**;$(TargetDir)options\**;$(TargetDir)tmp\**;$(TargetDir)tools\**;$(TargetDir)plugins\**;$(TargetDir)Scripts\**;$(TargetDir)FFDec\**" />
 		</ItemGroup>
 		<Move SourceFiles="@(FilesToMove)" DestinationFolder="$(TargetDir)Assemblies\%(RecursiveDir)" />
 		<MakeDir Directories="..\Build\$(PlatformName)" Condition="'$(Configuration)' == 'Release'" />

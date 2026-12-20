@@ -9,6 +9,7 @@ public static class ConfigureServices
 {
     public static IServiceCollection AddWindowsServices(this IServiceCollection services)
     {
+        services.AddSingleton<HeadlessBridgeClient>();
         services.AddSingleton<IFlashUtil, FlashUtil>();
 
         services.AddSingleton<IDispatcherService, DispatcherService>();

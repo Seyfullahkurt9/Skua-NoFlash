@@ -6,6 +6,7 @@ using Skua.Core.AppStartup;
 using Skua.Core.Interfaces;
 using Skua.Core.Utils;
 using Skua.WPF;
+using Skua.WPF.Flash;
 using Skua.WPF.Services;
 using System;
 using System.Globalization;
@@ -33,6 +34,9 @@ public sealed partial class App : Application
 
     public App()
     {
+        // Must run before ConfigureServices / any Skua.Core type: ClientFileSources captures SKUA_DIR /
+        // SKUA_SCRIPTS_DIR / SKUA_OPTIONS_DIR once, and SeraphSourceFilter reads SERAPH_FIXES_DIR per compile.
+        HeadlessEnvironment.Configure();
         Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
         Thread.CurrentThread.CurrentUICulture = CultureInfo.InvariantCulture;
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
@@ -52,6 +56,9 @@ public sealed partial class App : Application
 
         _bot = Services.GetRequiredService<IScriptInterface>();
         _ = Services.GetRequiredService<ILogService>();
+
+        // Start the Node bridge before the startup handler so bridge logs and the 'loaded' callback reach the UI.
+        Services.GetRequiredService<IFlashUtil>().InitializeFlash();
 
         string[] args = Environment.GetCommandLineArgs();
         SkuaStartupHandler startup = new(args, _bot, Services.GetRequiredService<ISettingsService>(), Services.GetRequiredService<IThemeService>());

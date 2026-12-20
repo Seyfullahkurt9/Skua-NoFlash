@@ -1,0 +1,203 @@
+name: Sync upstream Skua
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: sync-upstream-skua
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  UPSTREAM_REPO: auqw/Skua
+  UPSTREAM_BRANCH: master
+  TARGET_BRANCH: headless
+
+jobs:
+  sync:
+    name: Check and safely sync auqw/Skua
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Skua-NoFlash working branch
+        uses: actions/checkout@v4
+        with:
+          ref: headless
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Fetch upstream and sync on a temporary branch
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
+          git remote remove upstream 2>$null
+          git remote add upstream "https://github.com/$env:UPSTREAM_REPO.git"
+          git fetch --no-tags upstream "$env:UPSTREAM_BRANCH"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $upstreamSha = (git rev-parse FETCH_HEAD).Trim()
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "Upstream $env:UPSTREAM_REPO@$env:UPSTREAM_BRANCH is $upstreamSha"
+
+          git merge-base --is-ancestor $upstreamSha HEAD
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host 'Already up to date; no upstream commits to sync.'
+            exit 0
+          }
+          if ($LASTEXITCODE -ne 1) { exit $LASTEXITCODE }
+
+          $latestRelease = ''
+          $releaseTag = gh api "repos/$env:UPSTREAM_REPO/releases/latest" --jq '.tag_name' 2>$null
+          if ($LASTEXITCODE -eq 0 -and $releaseTag) {
+            $latestRelease = (($releaseTag -join '') | Out-String).Trim()
+          }
+          $latestReleaseDisplay = if ($latestRelease) { $latestRelease } else { 'none found' }
+
+          $short = $upstreamSha.Substring(0, 8)
+          $syncBranch = "sync/upstream-$short"
+
+          $prsJson = (gh pr list --repo $env:GITHUB_REPOSITORY --state open --limit 100 --json number,headRefName) -join "`n"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $openPrs = @()
+          if (-not [string]::IsNullOrWhiteSpace($prsJson)) {
+            $parsedPrs = $prsJson | ConvertFrom-Json
+            if ($null -ne $parsedPrs) { $openPrs = @($parsedPrs) }
+          }
+          if ($openPrs | Where-Object { $_.headRefName -eq $syncBranch }) {
+            Write-Host "An open PR already exists for $syncBranch; skipping."
+            exit 0
+          }
+
+          $existingRemoteBranch = (git ls-remote --heads origin $syncBranch) -join "`n"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not [string]::IsNullOrWhiteSpace($existingRemoteBranch)) {
+            Write-Host "Remote branch $syncBranch already exists without an open PR; skipping to avoid overwriting it."
+            exit 0
+          }
+
+          $mergeBase = (git merge-base HEAD $upstreamSha).Trim()
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Could not determine a merge base between target branch and upstream.'
+          }
+          $commitCountText = ((git rev-list --count "$mergeBase..$upstreamSha") -join '').Trim()
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $commitCount = [int]$commitCountText
+          $commitList = @(git log -n 50 --format='- %h %s' "$mergeBase..$upstreamSha")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $commitSummary = $commitList -join "`n"
+          if ($commitCount -gt 50) {
+            $commitSummary += "`n- ... and $($commitCount - 50) more commits"
+          }
+
+          git switch -c $syncBranch
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $null = git merge --no-ff --no-edit $upstreamSha 2>&1
+          $mergeExit = $LASTEXITCODE
+
+          if ($mergeExit -ne 0) {
+            $conflictFiles = @(git diff --name-only --diff-filter=U)
+            $conflictSummary = if ($conflictFiles.Count -gt 0) {
+              ($conflictFiles | ForEach-Object { "- $_" }) -join "`n"
+            }
+            else {
+              '(no unmerged paths reported; inspect the workflow log for the merge error)'
+            }
+
+            git merge --abort 2>$null
+            if (Test-Path -LiteralPath '.git/MERGE_HEAD') {
+              git reset --hard HEAD 2>$null
+            }
+
+            $issueTitle = "Upstream sync conflict: $env:UPSTREAM_REPO@$short"
+            $issueBody = @(
+              "Automated sync of $env:UPSTREAM_REPO ($env:UPSTREAM_BRANCH) into $env:TARGET_BRANCH could not be merged cleanly.",
+              '',
+              "- Upstream commit: $upstreamSha",
+              "- Latest upstream release: $latestReleaseDisplay",
+              "- Commits in range: $commitCount",
+              "- Merge base: $mergeBase",
+              '',
+              '### Conflicting files',
+              '',
+              $conflictSummary,
+              '',
+              '### Upstream commits (newest first, up to 50)',
+              '',
+              $commitSummary,
+              '',
+              "The temporary merge was aborted and nothing was pushed. Resolve locally on a branch from $env:TARGET_BRANCH, then open a PR.",
+              '',
+              'Upstream-SHA: ' + $upstreamSha
+            ) -join "`n"
+
+            $issueFile = Join-Path $env:RUNNER_TEMP "skua-upstream-conflict-$short.md"
+            Set-Content -LiteralPath $issueFile -Value $issueBody -Encoding utf8
+
+            $issuesJson = (gh issue list --repo $env:GITHUB_REPOSITORY --state open --limit 100 --json number,title) -join "`n"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $openIssues = @()
+            if (-not [string]::IsNullOrWhiteSpace($issuesJson)) {
+              $parsedIssues = $issuesJson | ConvertFrom-Json
+              if ($null -ne $parsedIssues) { $openIssues = @($parsedIssues) }
+            }
+            $existingIssue = $openIssues | Where-Object { $_.title -eq $issueTitle } | Select-Object -First 1
+
+            if ($existingIssue) {
+              Write-Host "Updating existing conflict issue #$($existingIssue.number)."
+              gh issue edit $existingIssue.number --repo $env:GITHUB_REPOSITORY --body-file $issueFile
+            }
+            else {
+              Write-Host "Opening conflict issue: $issueTitle"
+              gh issue create --repo $env:GITHUB_REPOSITORY --title $issueTitle --body-file $issueFile
+            }
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            exit 0
+          }
+
+          $prTitle = "Upstream sync: $env:UPSTREAM_REPO@$short"
+          $prBody = @(
+            "Automated upstream sync from $env:UPSTREAM_REPO ($env:UPSTREAM_BRANCH) into $env:TARGET_BRANCH.",
+            '',
+            "- Upstream repository: https://github.com/$env:UPSTREAM_REPO",
+            "- Upstream branch: $env:UPSTREAM_BRANCH",
+            "- Upstream commit: $upstreamSha",
+            "- Latest upstream release: $latestReleaseDisplay",
+            "- Commits included: $commitCount",
+            '',
+            '### Upstream commits (newest first, up to 50)',
+            '',
+            $commitSummary,
+            '',
+            '### Verification',
+            'The merge completed cleanly on a temporary sync branch. The Release Portable Windows workflow is dispatched for this branch to verify the build; wait for that run before merging.',
+            '',
+            'Upstream-SHA: ' + $upstreamSha
+          ) -join "`n"
+
+          $prFile = Join-Path $env:RUNNER_TEMP "skua-upstream-pr-$short.md"
+          Set-Content -LiteralPath $prFile -Value $prBody -Encoding utf8
+
+          git push origin $syncBranch
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $prUrl = gh pr create --repo $env:GITHUB_REPOSITORY --base $env:TARGET_BRANCH --head $syncBranch --title $prTitle --body-file $prFile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "Created PR: $prUrl"
+
+          gh workflow run release-portable.yml --repo $env:GITHUB_REPOSITORY --ref $syncBranch
+          if ($LASTEXITCODE -ne 0) {
+            Write-Warning 'Could not dispatch release-portable.yml automatically; run it manually for the sync branch.'
+          }

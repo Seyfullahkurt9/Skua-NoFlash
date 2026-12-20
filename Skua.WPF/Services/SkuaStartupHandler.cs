@@ -2,6 +2,7 @@
 using CommunityToolkit.Mvvm.Messaging;
 using Skua.Core.Interfaces;
 using Skua.Core.Messaging;
+using Skua.WPF.Flash;
 using System;
 using System.Threading.Tasks;
 using System.Windows;
@@ -14,39 +15,25 @@ public sealed class SkuaStartupHandler : IDisposable
     private readonly ISettingsService _settingsService;
     private readonly IThemeService _themeService;
     private ParserResult<SkuaOptions> _result;
+    private string _scriptPath = string.Empty;
     private bool _disposed;
 
     public SkuaStartupHandler(string[] args, IScriptInterface bot, ISettingsService settingsService, IThemeService themeService)
     {
         _bot = bot;
-        _bot.Flash.FlashCall += LoadGame;
+        // Headless port: no 'requestLoadGame' / 'loadClient' Flash callback exists any more; the bridge emits 'loaded'.
         _result = Parser.Default.ParseArguments<SkuaOptions>(args);
         _settingsService = settingsService;
         _themeService = themeService;
     }
 
-    private void LoadGame(string function, params object[] args)
+    private void StartScriptOnLoaded(string function, params object[] args)
     {
-        if (function == "requestLoadGame")
-        {
-            _bot.Flash.Call("loadClient");
-            _bot.Flash.FlashCall -= LoadGame;
-        }
-    }
-
-    private void Login(string function, params object[] args)
-    {
-        if (function == "loaded")
-        {
-            _bot.Flash.FlashCall -= Login;
-            Task.Factory.StartNew(() =>
-            {
-                _bot.Servers.Relogin(_result.Value.Server);
-
-                if (!string.IsNullOrEmpty(_result.Value.Script))
-                    StrongReferenceMessenger.Default.Send<StartScriptMessage, int>(new(_result.Value.Script), (int)MessageChannels.ScriptStatus);
-            });
-        }
+        if (function != "loaded")
+            return;
+        _bot.Flash.FlashCall -= StartScriptOnLoaded;
+        if (!string.IsNullOrEmpty(_scriptPath))
+            StrongReferenceMessenger.Default.Send<StartScriptMessage, int>(new(_scriptPath), (int)MessageChannels.ScriptStatus);
     }
 
     public bool Execute()
@@ -64,9 +51,35 @@ public sealed class SkuaStartupHandler : IDisposable
 
         if (!string.IsNullOrEmpty(options.Username) && !string.IsNullOrEmpty(options.Password))
         {
-            _bot.Flash.FlashCall += Login;
             _bot.Servers.SetLoginInfo(options.Username, options.Password);
+            if (_bot.Flash is FlashUtil headless)
+            {
+                // Login goes straight to the Node bridge; the bridge's 'loaded' callback initializes Skua and
+                // (below) starts the requested script. Credentials are not logged.
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var result = await headless.LoginAsync(options.Username, options.Password, options.Server);
+                        string? error = result["error"]?.ToString();
+                        if (!string.IsNullOrWhiteSpace(error))
+                            _bot.Log($"[Headless] login failed: {error}");
+                    }
+                    catch (Exception ex)
+                    {
+                        _bot.Log($"[Headless] login failed: {ex.Message}");
+                    }
+                });
+            }
+            else
+            {
+                _bot.Log("[Headless] command-line login needs the headless Flash bridge.");
+            }
         }
+
+        _scriptPath = options.Script ?? string.Empty;
+        if (!string.IsNullOrEmpty(_scriptPath))
+            _bot.Flash.FlashCall += StartScriptOnLoaded;
 
         if (!string.IsNullOrEmpty(options.GitHubToken))
             _settingsService.Set("UserGitHubToken", options.GitHubToken);
@@ -84,8 +97,7 @@ public sealed class SkuaStartupHandler : IDisposable
 
         try
         {
-            _bot.Flash.FlashCall -= LoadGame;
-            _bot.Flash.FlashCall -= Login;
+            _bot.Flash.FlashCall -= StartScriptOnLoaded;
         }
         catch { }
 
