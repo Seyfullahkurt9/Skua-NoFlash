@@ -104,7 +104,21 @@ public class FlashUtil : IFlashUtil
         }
         if (name == "loaded")
             ClearCaches();
-        FlashCall?.Invoke(name, args!);
+        FlashCallHandler? subscribers = FlashCall;
+        if (subscribers is null)
+            return;
+        // One throwing subscriber must not hide the call from the rest (upstream FlashUtil.CallHandler).
+        foreach (FlashCallHandler handler in subscribers.GetInvocationList().Cast<FlashCallHandler>())
+        {
+            try
+            {
+                handler(name, args!);
+            }
+            catch (Exception ex)
+            {
+                StrongReferenceMessenger.Default.Send<FlashErrorMessage>(new(ex, name, args!));
+            }
+        }
     }
 
     public void ClearCaches()
