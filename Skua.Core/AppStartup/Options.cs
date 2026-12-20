@@ -1,8 +1,10 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
 using Skua.Core.Interfaces;
+using Skua.Core.Messaging;
 using Skua.Core.Scripts;
 using Skua.Core.Utils;
 using Skua.Core.ViewModels;
@@ -26,6 +28,9 @@ internal class Options
         foreach (PropertyInfo pi in scriptOpt.GetType().GetProperties())
         {
             if (pi.Name is nameof(IScriptOption.OptionDictionary) or nameof(ObservableRecipient.IsActive) or nameof(IScriptOption.GuildColor) or nameof(IScriptOption.NameColor))
+                continue;
+            // Set in CoreBots Options (Other > Bot Creators Only) instead.
+            if (ScriptOption.IsCoreBotsOption(pi.Name))
                 continue;
             if (pi.PropertyType == typeof(bool))
                 options.Add(CreateOptionItem<bool>(s, pi.Name, "1", new RelayCommand<bool>(b => pi.SetValue(scriptOpt, b))));
@@ -72,8 +77,14 @@ internal class Options
             new CommandOptionItemViewModel<bool>("Show Username in Title", "Whether to show the current username in the window title and tray tooltip", "ShowUsernameInTitle", new RelayCommand<bool>(value =>
             {
                 Ioc.Default.GetRequiredService<MainViewModel>().ShowUsernameInTitle = value;
-            }), Ioc.Default.GetRequiredService<ISettingsService>().Get("ShowUsernameInTitle", false)),
-            
+            }), Ioc.Default.GetRequiredService<ISettingsService>().Get<bool>("ShowUsernameInTitle")),
+
+            new CommandOptionItemViewModel<bool>("Square Window Corners", "Whether Skua windows have square corners instead of rounded ones. On by default on Windows 10, where rounded corners show a dark square behind them", "SquareWindowCorners", new RelayCommand<bool>(value =>
+            {
+                Ioc.Default.GetRequiredService<ISettingsService>().Set("SquareWindowCorners", value);
+                WeakReferenceMessenger.Default.Send(new SquareWindowCornersMessage(value));
+            }), Ioc.Default.GetRequiredService<ISettingsService>().Get<bool>("SquareWindowCorners")),
+
             new CommandOptionItemViewModel<int>("* Client Animation Frame-rate", "Client side animation frame-rate setting", "ClientAnim", "FPS", new RelayCommand<string>(value =>
             {
                 if (!int.TryParse(value, out int result) || result < 1)
